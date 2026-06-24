@@ -1,4 +1,4 @@
-package com.zivansabilli3153.resepkost.data
+﻿package com.zivansabilli3153.resepkost.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -12,5 +12,11 @@ data class Recipe(
     val duration: String,
     val ingredients: String,
     val steps: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: String = "",
+    val imageId: String = "",
+    val imageUrl: String = "",
+    val ownerEmail: String = "",
+    val isPrivate: Boolean = false,
+    val fromServer: Boolean = false
 )
