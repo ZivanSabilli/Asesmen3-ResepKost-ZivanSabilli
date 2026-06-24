@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">ResepKost</string>
+    <string name="app_description">Aplikasi katalog resep anak kost berbasis Jetpack Compose, login pengguna, REST API, dan penyimpanan lokal.</string>
+    <string name="github_url">https://github.com/ZivanSabilli/Asesmen3-ResepKost-ZivanSabilli</string>
 </resources>

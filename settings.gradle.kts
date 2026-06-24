@@ -1,4 +1,4 @@
-pluginManagement {
+﻿pluginManagement {
     repositories {
         google {
             content {
@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ResepKost"
+rootProject.name = "Asesmen3-ResepKost-ZivanSabilli"
 include(":app")
