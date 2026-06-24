@@ -1,4 +1,4 @@
-package com.zivansabilli3153.resepkost.util
+﻿package com.zivansabilli3153.resepkost.util
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -8,14 +8,19 @@ import com.zivansabilli3153.resepkost.ui.screen.MainViewModel
 
 class ViewModelFactory(
     private val repository: RecipeRepository,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val userDataStore: UserDataStore
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
             modelClass.isAssignableFrom(MainViewModel::class.java) -> {
-                MainViewModel(repository, settingsDataStore) as T
+                MainViewModel(
+                    repository = repository,
+                    settingsDataStore = settingsDataStore,
+                    userDataStore = userDataStore
+                ) as T
             }
 
             modelClass.isAssignableFrom(DetailViewModel::class.java) -> {

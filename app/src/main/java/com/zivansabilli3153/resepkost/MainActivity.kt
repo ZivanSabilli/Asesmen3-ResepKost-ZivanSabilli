@@ -1,4 +1,4 @@
-package com.zivansabilli3153.resepkost
+﻿package com.zivansabilli3153.resepkost
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,6 +11,7 @@ import com.zivansabilli3153.resepkost.data.RecipeRepository
 import com.zivansabilli3153.resepkost.navigation.SetupNavGraph
 import com.zivansabilli3153.resepkost.ui.theme.ResepKostTheme
 import com.zivansabilli3153.resepkost.util.SettingsDataStore
+import com.zivansabilli3153.resepkost.util.UserDataStore
 import com.zivansabilli3153.resepkost.util.ViewModelFactory
 
 class MainActivity : ComponentActivity() {
@@ -32,12 +33,17 @@ class MainActivity : ComponentActivity() {
                 SettingsDataStore(appContext)
             }
 
+            val userDataStore = remember {
+                UserDataStore(appContext)
+            }
+
             val themeColor by settingsDataStore.themeFlow.collectAsState(initial = "blue")
 
             val factory = remember {
                 ViewModelFactory(
                     repository = repository,
-                    settingsDataStore = settingsDataStore
+                    settingsDataStore = settingsDataStore,
+                    userDataStore = userDataStore
                 )
             }
 
