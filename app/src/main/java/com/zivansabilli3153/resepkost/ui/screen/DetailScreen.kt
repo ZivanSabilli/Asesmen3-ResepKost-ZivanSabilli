@@ -1,23 +1,31 @@
 package com.zivansabilli3153.resepkost.ui.screen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -29,9 +37,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.canhub.cropper.CropImageContract
+import com.canhub.cropper.CropImageContractOptions
+import com.canhub.cropper.CropImageOptions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,6 +59,21 @@ fun DetailScreen(
     val isEditMode = recipeId != 0L
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val imageLauncher = rememberLauncherForActivityResult(
+        contract = CropImageContract()
+    ) { result ->
+        if (result.isSuccessful) {
+            val imageUri = result.uriContent
+            if (imageUri != null) {
+                viewModel.updateImageUrl(imageUri.toString())
+            } else {
+                viewModel.showError("Gambar tidak berhasil dipilih.")
+            }
+        } else {
+            viewModel.showError(result.error?.message ?: "Gagal mengambil gambar.")
+        }
+    }
 
     LaunchedEffect(recipeId) {
         viewModel.loadRecipe(recipeId)
@@ -96,10 +126,74 @@ fun DetailScreen(
                 text = if (isEditMode) {
                     "Edit data resep yang sudah tersimpan."
                 } else {
-                    "Masukkan data resep baru."
+                    "Masukkan gambar dan data resep baru."
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (uiState.imageUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = uiState.imageUrl,
+                        contentDescription = "Gambar resep",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.4f)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.4f)
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = "Pilih gambar"
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "Belum ada gambar resep",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val options = CropImageContractOptions(
+                        null,
+                        CropImageOptions(
+                            imageSourceIncludeGallery = true,
+                            imageSourceIncludeCamera = true,
+                            fixAspectRatio = true
+                        )
+                    )
+                    imageLauncher.launch(options)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AddPhotoAlternate,
+                    contentDescription = null
+                )
+
+                Text(
+                    text = " Pilih / Ambil Gambar Resep"
+                )
+            }
 
             OutlinedTextField(
                 value = uiState.title,
@@ -169,11 +263,16 @@ fun DetailScreen(
                         onSuccess = onBackClick
                     )
                 },
+                enabled = !uiState.isSaving,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (isEditMode) "Simpan Perubahan" else "Simpan Resep"
-                )
+                if (uiState.isSaving) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(
+                        text = if (isEditMode) "Simpan Perubahan" else "Simpan Resep"
+                    )
+                }
             }
         }
     }

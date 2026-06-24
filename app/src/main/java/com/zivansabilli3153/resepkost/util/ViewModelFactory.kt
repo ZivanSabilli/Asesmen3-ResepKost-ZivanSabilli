@@ -24,7 +24,10 @@ class ViewModelFactory(
             }
 
             modelClass.isAssignableFrom(DetailViewModel::class.java) -> {
-                DetailViewModel(repository) as T
+                DetailViewModel(
+                    repository = repository,
+                    userDataStore = userDataStore
+                ) as T
             }
 
             else -> throw IllegalArgumentException("Unknown ViewModel class")

@@ -7,6 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zivansabilli3153.resepkost.data.Recipe
 import com.zivansabilli3153.resepkost.data.RecipeRepository
+import com.zivansabilli3153.resepkost.model.User
+import com.zivansabilli3153.resepkost.util.UserDataStore
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class DetailUiState(
@@ -15,11 +19,14 @@ data class DetailUiState(
     val duration: String = "",
     val ingredients: String = "",
     val steps: String = "",
+    val imageUrl: String = "",
+    val isSaving: Boolean = false,
     val errorMessage: String? = null
 )
 
 class DetailViewModel(
-    private val repository: RecipeRepository
+    private val repository: RecipeRepository,
+    userDataStore: UserDataStore
 ) : ViewModel() {
 
     var uiState by mutableStateOf(DetailUiState())
@@ -27,8 +34,18 @@ class DetailViewModel(
 
     private var currentRecipe: Recipe? = null
 
+    private val user = userDataStore.userFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = User()
+    )
+
     fun loadRecipe(id: Long) {
-        if (id == 0L) return
+        if (id == 0L) {
+            currentRecipe = null
+            uiState = DetailUiState()
+            return
+        }
 
         viewModelScope.launch {
             val recipe = repository.getRecipeById(id)
@@ -40,7 +57,8 @@ class DetailViewModel(
                     category = recipe.category,
                     duration = recipe.duration,
                     ingredients = recipe.ingredients,
-                    steps = recipe.steps
+                    steps = recipe.steps,
+                    imageUrl = recipe.imageUrl
                 )
             }
         }
@@ -66,6 +84,14 @@ class DetailViewModel(
         uiState = uiState.copy(steps = value, errorMessage = null)
     }
 
+    fun updateImageUrl(value: String) {
+        uiState = uiState.copy(imageUrl = value, errorMessage = null)
+    }
+
+    fun showError(message: String) {
+        uiState = uiState.copy(errorMessage = message)
+    }
+
     fun saveRecipe(id: Long, onSuccess: () -> Unit) {
         if (
             uiState.title.isBlank() ||
@@ -74,11 +100,22 @@ class DetailViewModel(
             uiState.ingredients.isBlank() ||
             uiState.steps.isBlank()
         ) {
-            uiState = uiState.copy(errorMessage = "Semua data wajib diisi")
+            uiState = uiState.copy(errorMessage = "Semua data teks wajib diisi.")
             return
         }
 
+        if (uiState.imageUrl.isBlank()) {
+            uiState = uiState.copy(errorMessage = "Gambar resep wajib dipilih.")
+            return
+        }
+
+        val ownerEmail = currentRecipe?.ownerEmail
+            ?.takeIf { it.isNotBlank() }
+            ?: user.value.email
+
         viewModelScope.launch {
+            uiState = uiState.copy(isSaving = true, errorMessage = null)
+
             val recipe = Recipe(
                 id = id,
                 title = uiState.title,
@@ -86,7 +123,13 @@ class DetailViewModel(
                 duration = uiState.duration,
                 ingredients = uiState.ingredients,
                 steps = uiState.steps,
-                createdAt = currentRecipe?.createdAt ?: System.currentTimeMillis()
+                createdAt = currentRecipe?.createdAt ?: System.currentTimeMillis(),
+                serverId = currentRecipe?.serverId ?: "",
+                imageId = currentRecipe?.imageId ?: "",
+                imageUrl = uiState.imageUrl,
+                ownerEmail = ownerEmail,
+                isPrivate = currentRecipe?.isPrivate ?: true,
+                fromServer = currentRecipe?.fromServer ?: false
             )
 
             if (id == 0L) {
@@ -95,6 +138,7 @@ class DetailViewModel(
                 repository.updateRecipe(recipe)
             }
 
+            uiState = uiState.copy(isSaving = false)
             onSuccess()
         }
     }
