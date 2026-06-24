@@ -1,5 +1,6 @@
 package com.zivansabilli3153.resepkost.ui.screen
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,39 +11,61 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import coil.compose.AsyncImage
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.zivansabilli3153.resepkost.BuildConfig
 import com.zivansabilli3153.resepkost.data.Recipe
+import com.zivansabilli3153.resepkost.model.User
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,8 +76,29 @@ fun MainScreen(
 ) {
     val recipes by viewModel.recipes.collectAsState()
     val showList by viewModel.showList.collectAsState()
+    val user by viewModel.user.collectAsState()
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var showThemeMenu by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var loginError by remember { mutableStateOf<String?>(null) }
+
+    fun doLogin() {
+        coroutineScope.launch {
+            signIn(
+                context = context,
+                onSuccess = { loggedInUser ->
+                    viewModel.saveUser(loggedInUser)
+                    showProfileDialog = true
+                },
+                onError = { message ->
+                    loginError = message
+                }
+            )
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -125,12 +169,41 @@ fun MainScreen(
                             }
                         )
                     }
+
+                    IconButton(
+                        onClick = {
+                            if (user.isLoggedIn) {
+                                showProfileDialog = true
+                            } else {
+                                doLogin()
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (user.isLoggedIn) {
+                                Icons.Default.AccountCircle
+                            } else {
+                                Icons.Default.Login
+                            },
+                            contentDescription = if (user.isLoggedIn) {
+                                "Profil pengguna"
+                            } else {
+                                "Login Google"
+                            }
+                        )
+                    }
                 }
             )
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onAddClick
+                onClick = {
+                    if (user.isLoggedIn) {
+                        onAddClick()
+                    } else {
+                        doLogin()
+                    }
+                }
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
@@ -141,6 +214,7 @@ fun MainScreen(
     ) { padding ->
         if (recipes.isEmpty()) {
             EmptyContent(
+                isLoggedIn = user.isLoggedIn,
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
@@ -161,10 +235,47 @@ fun MainScreen(
             }
         }
     }
+
+    if (showProfileDialog) {
+        ProfileDialog(
+            user = user,
+            onDismiss = {
+                showProfileDialog = false
+            },
+            onLogout = {
+                viewModel.logout()
+                showProfileDialog = false
+            }
+        )
+    }
+
+    if (loginError != null) {
+        AlertDialog(
+            onDismissRequest = {
+                loginError = null
+            },
+            title = {
+                Text(text = "Login gagal")
+            },
+            text = {
+                Text(text = loginError ?: "")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        loginError = null
+                    }
+                ) {
+                    Text(text = "Tutup")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun EmptyContent(
+    isLoggedIn: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -180,7 +291,11 @@ private fun EmptyContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Tekan tombol + untuk menambahkan resep makanan anak kost.",
+            text = if (isLoggedIn) {
+                "Tekan tombol + untuk menambahkan resep makanan anak kost."
+            } else {
+                "Silakan login terlebih dahulu melalui menu profil untuk menambahkan resep."
+            },
             style = MaterialTheme.typography.bodyMedium
         )
     }
@@ -277,5 +392,139 @@ private fun RecipeItem(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileDialog(
+    user: User,
+    onDismiss: () -> Unit,
+    onLogout: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = "Profil Pengguna")
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (user.photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = user.photoUrl,
+                        contentDescription = "Foto profil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = "Foto profil",
+                        modifier = Modifier.size(96.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = user.name.ifBlank { "Pengguna" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = user.email,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                HorizontalDivider()
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Data login tersimpan di DataStore, sehingga pengguna tetap login saat aplikasi dibuka kembali.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss
+            ) {
+                Text(text = "Tutup")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onLogout
+            ) {
+                Text(text = "Logout")
+            }
+        }
+    )
+}
+
+private suspend fun signIn(
+    context: Context,
+    onSuccess: (User) -> Unit,
+    onError: (String) -> Unit
+) {
+    if (
+        BuildConfig.API_KEY.isBlank() ||
+        BuildConfig.API_KEY.contains("PASTE") ||
+        BuildConfig.API_KEY.contains("ISI_")
+    ) {
+        onError("API_KEY belum diisi dengan Web Client ID asli di local.properties.")
+        return
+    }
+
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(BuildConfig.API_KEY)
+        .setAutoSelectEnabled(false)
+        .build()
+
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+
+    try {
+        val credentialManager = CredentialManager.create(context)
+        val result = credentialManager.getCredential(
+            context = context,
+            request = request
+        )
+
+        val credential = result.credential
+
+        if (
+            credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            val googleIdTokenCredential = GoogleIdTokenCredential
+                .createFrom(credential.data)
+
+            val user = User(
+                name = googleIdTokenCredential.displayName ?: "Pengguna",
+                email = googleIdTokenCredential.id,
+                photoUrl = googleIdTokenCredential.profilePictureUri?.toString() ?: ""
+            )
+
+            onSuccess(user)
+        } else {
+            onError("Credential Google tidak valid.")
+        }
+    } catch (exception: GetCredentialException) {
+        onError(exception.message ?: "Login dibatalkan atau akun Google tidak tersedia.")
+    } catch (exception: Exception) {
+        onError(exception.message ?: "Terjadi kesalahan saat login.")
     }
 }
