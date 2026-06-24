@@ -1,5 +1,6 @@
 package com.zivansabilli3153.resepkost.ui.screen
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -92,7 +93,11 @@ class DetailViewModel(
         uiState = uiState.copy(errorMessage = message)
     }
 
-    fun saveRecipe(id: Long, onSuccess: () -> Unit) {
+    fun saveRecipe(
+        id: Long,
+        context: Context,
+        onSuccess: () -> Unit
+    ) {
         if (
             uiState.title.isBlank() ||
             uiState.category.isBlank() ||
@@ -109,37 +114,55 @@ class DetailViewModel(
             return
         }
 
-        val ownerEmail = currentRecipe?.ownerEmail
-            ?.takeIf { it.isNotBlank() }
-            ?: user.value.email
+        val currentUser = user.value
+
+        if (!currentUser.isLoggedIn) {
+            uiState = uiState.copy(errorMessage = "Silakan login terlebih dahulu.")
+            return
+        }
 
         viewModelScope.launch {
             uiState = uiState.copy(isSaving = true, errorMessage = null)
 
-            val recipe = Recipe(
-                id = id,
-                title = uiState.title,
-                category = uiState.category,
-                duration = uiState.duration,
-                ingredients = uiState.ingredients,
-                steps = uiState.steps,
-                createdAt = currentRecipe?.createdAt ?: System.currentTimeMillis(),
-                serverId = currentRecipe?.serverId ?: "",
-                imageId = currentRecipe?.imageId ?: "",
-                imageUrl = uiState.imageUrl,
-                ownerEmail = ownerEmail,
-                isPrivate = currentRecipe?.isPrivate ?: true,
-                fromServer = currentRecipe?.fromServer ?: false
-            )
+            try {
+                if (id == 0L) {
+                    repository.uploadRecipe(
+                        context = context.applicationContext,
+                        userId = currentUser.email,
+                        title = uiState.title,
+                        description = buildRecipeDescription(),
+                        imageUriString = uiState.imageUrl
+                    )
 
-            if (id == 0L) {
-                repository.insertRecipe(recipe)
-            } else {
-                repository.updateRecipe(recipe)
+                    repository.refreshRecipes(currentUser.email)
+                } else {
+                    val recipe = Recipe(
+                        id = id,
+                        title = uiState.title,
+                        category = uiState.category,
+                        duration = uiState.duration,
+                        ingredients = uiState.ingredients,
+                        steps = uiState.steps,
+                        createdAt = currentRecipe?.createdAt ?: System.currentTimeMillis(),
+                        serverId = currentRecipe?.serverId ?: "",
+                        imageId = currentRecipe?.imageId ?: "",
+                        imageUrl = uiState.imageUrl,
+                        ownerEmail = currentRecipe?.ownerEmail ?: currentUser.email,
+                        isPrivate = currentRecipe?.isPrivate ?: true,
+                        fromServer = currentRecipe?.fromServer ?: false
+                    )
+
+                    repository.updateRecipe(recipe)
+                }
+
+                uiState = uiState.copy(isSaving = false)
+                onSuccess()
+            } catch (exception: Exception) {
+                uiState = uiState.copy(
+                    isSaving = false,
+                    errorMessage = exception.message ?: "Data resep gagal disimpan."
+                )
             }
-
-            uiState = uiState.copy(isSaving = false)
-            onSuccess()
         }
     }
 
@@ -151,5 +174,18 @@ class DetailViewModel(
                 onSuccess()
             }
         }
+    }
+
+    private fun buildRecipeDescription(): String {
+        return """
+            Kategori: ${uiState.category}
+            Durasi: ${uiState.duration}
+            
+            Bahan:
+            ${uiState.ingredients}
+            
+            Langkah:
+            ${uiState.steps}
+        """.trimIndent()
     }
 }

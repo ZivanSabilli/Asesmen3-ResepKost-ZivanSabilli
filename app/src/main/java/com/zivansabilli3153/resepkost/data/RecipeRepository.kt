@@ -1,7 +1,14 @@
 ﻿package com.zivansabilli3153.resepkost.data
 
+import android.content.Context
+import android.net.Uri
 import com.zivansabilli3153.resepkost.network.RecipeApi
 import com.zivansabilli3153.resepkost.network.RecipeApiService
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 
 class RecipeRepository(
     private val recipeDao: RecipeDao,
@@ -19,6 +26,48 @@ class RecipeRepository(
         recipeDao.insertRecipes(localRecipes)
     }
 
+    suspend fun uploadRecipe(
+        context: Context,
+        userId: String,
+        title: String,
+        description: String,
+        imageUriString: String
+    ) {
+        val imageFile = createTempImageFile(
+            context = context,
+            imageUriString = imageUriString
+        )
+
+        val textMediaType = "text/plain".toMediaTypeOrNull()
+        val imageMediaType = "image/jpeg".toMediaTypeOrNull()
+
+        val userIdBody = userId.toRequestBody(textMediaType)
+        val titleBody = title.toRequestBody(textMediaType)
+        val descriptionBody = description.toRequestBody(textMediaType)
+
+        val imageBody = imageFile.asRequestBody(imageMediaType)
+        val imagePart = MultipartBody.Part.createFormData(
+            name = "image",
+            filename = imageFile.name,
+            body = imageBody
+        )
+
+        val response = recipeApiService.postRecipe(
+            userId = userIdBody,
+            title = titleBody,
+            description = descriptionBody,
+            image = imagePart
+        )
+
+        if (response.status.equals("error", ignoreCase = true)) {
+            throw IllegalStateException(
+                response.message.ifBlank {
+                    "Data resep gagal dikirim ke server."
+                }
+            )
+        }
+    }
+
     suspend fun getRecipeById(id: Long): Recipe? {
         return recipeDao.getRecipeById(id)
     }
@@ -33,5 +82,28 @@ class RecipeRepository(
 
     suspend fun deleteRecipe(recipe: Recipe) {
         recipeDao.deleteRecipe(recipe)
+    }
+
+    private fun createTempImageFile(
+        context: Context,
+        imageUriString: String
+    ): File {
+        val imageUri = Uri.parse(imageUriString)
+        val file = File.createTempFile(
+            "resepkost_",
+            ".jpg",
+            context.cacheDir
+        )
+
+        val inputStream = context.contentResolver.openInputStream(imageUri)
+            ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
+
+        inputStream.use { input ->
+            file.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        return file
     }
 }

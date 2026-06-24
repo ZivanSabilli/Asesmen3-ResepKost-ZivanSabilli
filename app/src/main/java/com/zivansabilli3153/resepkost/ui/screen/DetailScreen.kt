@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -57,6 +58,7 @@ fun DetailScreen(
 ) {
     val uiState = viewModel.uiState
     val isEditMode = recipeId != 0L
+    val context = LocalContext.current
 
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -260,6 +262,7 @@ fun DetailScreen(
                 onClick = {
                     viewModel.saveRecipe(
                         id = recipeId,
+                        context = context,
                         onSuccess = onBackClick
                     )
                 },
