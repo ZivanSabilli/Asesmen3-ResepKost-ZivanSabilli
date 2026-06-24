@@ -68,6 +68,26 @@ class RecipeRepository(
         }
     }
 
+    suspend fun deleteRecipeFromServer(
+        userId: String,
+        serverId: String
+    ) {
+        val response = recipeApiService.deleteRecipe(
+            userId = userId,
+            id = serverId
+        )
+
+        if (response.status.equals("error", ignoreCase = true)) {
+            throw IllegalStateException(
+                response.message.ifBlank {
+                    "Data resep gagal dihapus dari server."
+                }
+            )
+        }
+
+        refreshRecipes(userId)
+    }
+
     suspend fun getRecipeById(id: Long): Recipe? {
         return recipeDao.getRecipeById(id)
     }

@@ -100,7 +100,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    if (isEditMode) {
+                    if (isEditMode && uiState.canDelete) {
                         IconButton(
                             onClick = {
                                 showDeleteDialog = true
@@ -266,7 +266,7 @@ fun DetailScreen(
                         onSuccess = onBackClick
                     )
                 },
-                enabled = !uiState.isSaving,
+                enabled = !uiState.isSaving && !uiState.isDeleting,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (uiState.isSaving) {
@@ -285,11 +285,15 @@ fun DetailScreen(
             onDismissRequest = {
                 showDeleteDialog = false
             },
+            title = {
+                Text(text = "Konfirmasi Hapus")
+            },
             text = {
-                Text(text = "Apakah kamu yakin ingin menghapus resep ini?")
+                Text(text = "Apakah kamu yakin ingin menghapus resep ini dari server?")
             },
             confirmButton = {
                 TextButton(
+                    enabled = !uiState.isDeleting,
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteRecipe(
@@ -303,6 +307,7 @@ fun DetailScreen(
             },
             dismissButton = {
                 TextButton(
+                    enabled = !uiState.isDeleting,
                     onClick = {
                         showDeleteDialog = false
                     }

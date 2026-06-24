@@ -21,7 +21,9 @@ data class DetailUiState(
     val ingredients: String = "",
     val steps: String = "",
     val imageUrl: String = "",
+    val canDelete: Boolean = false,
     val isSaving: Boolean = false,
+    val isDeleting: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -59,7 +61,8 @@ class DetailViewModel(
                     duration = recipe.duration,
                     ingredients = recipe.ingredients,
                     steps = recipe.steps,
-                    imageUrl = recipe.imageUrl
+                    imageUrl = recipe.imageUrl,
+                    canDelete = recipe.isPrivate || recipe.ownerEmail == user.value.email
                 )
             }
         }
@@ -166,12 +169,55 @@ class DetailViewModel(
         }
     }
 
-    fun deleteRecipe(id: Long, onSuccess: () -> Unit) {
+    fun deleteRecipe(
+        id: Long,
+        onSuccess: () -> Unit
+    ) {
+        val currentUser = user.value
+
+        if (!currentUser.isLoggedIn) {
+            uiState = uiState.copy(errorMessage = "Silakan login terlebih dahulu.")
+            return
+        }
+
         viewModelScope.launch {
-            val recipe = repository.getRecipeById(id)
-            if (recipe != null) {
-                repository.deleteRecipe(recipe)
+            uiState = uiState.copy(isDeleting = true, errorMessage = null)
+
+            try {
+                val recipe = repository.getRecipeById(id)
+
+                if (recipe == null) {
+                    uiState = uiState.copy(
+                        isDeleting = false,
+                        errorMessage = "Data resep tidak ditemukan."
+                    )
+                    return@launch
+                }
+
+                if (!recipe.isPrivate && recipe.ownerEmail != currentUser.email) {
+                    uiState = uiState.copy(
+                        isDeleting = false,
+                        errorMessage = "Data ini bukan milik pengguna yang sedang login."
+                    )
+                    return@launch
+                }
+
+                if (recipe.fromServer && recipe.serverId.isNotBlank()) {
+                    repository.deleteRecipeFromServer(
+                        userId = currentUser.email,
+                        serverId = recipe.serverId
+                    )
+                } else {
+                    repository.deleteRecipe(recipe)
+                }
+
+                uiState = uiState.copy(isDeleting = false)
                 onSuccess()
+            } catch (exception: Exception) {
+                uiState = uiState.copy(
+                    isDeleting = false,
+                    errorMessage = exception.message ?: "Data resep gagal dihapus."
+                )
             }
         }
     }
