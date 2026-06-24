@@ -3,10 +3,12 @@ package com.zivansabilli3153.resepkost.ui.screen
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +28,10 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +70,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.zivansabilli3153.resepkost.BuildConfig
 import com.zivansabilli3153.resepkost.data.Recipe
 import com.zivansabilli3153.resepkost.model.User
+import com.zivansabilli3153.resepkost.network.ApiStatus
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +83,8 @@ fun MainScreen(
     val recipes by viewModel.recipes.collectAsState()
     val showList by viewModel.showList.collectAsState()
     val user by viewModel.user.collectAsState()
+    val apiStatus by viewModel.apiStatus.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -84,6 +92,12 @@ fun MainScreen(
     var showThemeMenu by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var loginError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(user.email) {
+        if (user.isLoggedIn) {
+            viewModel.refreshRecipes(user.email)
+        }
+    }
 
     fun doLogin() {
         coroutineScope.launch {
@@ -140,9 +154,7 @@ fun MainScreen(
                         }
                     ) {
                         DropdownMenuItem(
-                            text = {
-                                Text(text = "Biru")
-                            },
+                            text = { Text(text = "Biru") },
                             onClick = {
                                 viewModel.changeTheme("blue")
                                 showThemeMenu = false
@@ -150,9 +162,7 @@ fun MainScreen(
                         )
 
                         DropdownMenuItem(
-                            text = {
-                                Text(text = "Hijau")
-                            },
+                            text = { Text(text = "Hijau") },
                             onClick = {
                                 viewModel.changeTheme("green")
                                 showThemeMenu = false
@@ -160,9 +170,7 @@ fun MainScreen(
                         )
 
                         DropdownMenuItem(
-                            text = {
-                                Text(text = "Oranye")
-                            },
+                            text = { Text(text = "Oranye") },
                             onClick = {
                                 viewModel.changeTheme("orange")
                                 showThemeMenu = false
@@ -212,28 +220,18 @@ fun MainScreen(
             }
         }
     ) { padding ->
-        if (recipes.isEmpty()) {
-            EmptyContent(
-                isLoggedIn = user.isLoggedIn,
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-            )
-        } else {
-            if (showList) {
-                RecipeList(
-                    recipes = recipes,
-                    onItemClick = onItemClick,
-                    modifier = Modifier.padding(padding)
-                )
-            } else {
-                RecipeGrid(
-                    recipes = recipes,
-                    onItemClick = onItemClick,
-                    modifier = Modifier.padding(padding)
-                )
-            }
-        }
+        MainContent(
+            recipes = recipes,
+            showList = showList,
+            user = user,
+            apiStatus = apiStatus,
+            errorMessage = errorMessage,
+            onRetry = {
+                viewModel.refreshRecipes(user.email)
+            },
+            onItemClick = onItemClick,
+            modifier = Modifier.padding(padding)
+        )
     }
 
     if (showProfileDialog) {
@@ -274,6 +272,110 @@ fun MainScreen(
 }
 
 @Composable
+private fun MainContent(
+    recipes: List<Recipe>,
+    showList: Boolean,
+    user: User,
+    apiStatus: ApiStatus,
+    errorMessage: String,
+    onRetry: () -> Unit,
+    onItemClick: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when {
+        !user.isLoggedIn -> {
+            EmptyContent(
+                isLoggedIn = false,
+                modifier = modifier.fillMaxSize()
+            )
+        }
+
+        apiStatus == ApiStatus.LOADING && recipes.isEmpty() -> {
+            LoadingContent(
+                modifier = modifier.fillMaxSize()
+            )
+        }
+
+        apiStatus == ApiStatus.FAILED && recipes.isEmpty() -> {
+            ErrorContent(
+                message = errorMessage,
+                onRetry = onRetry,
+                modifier = modifier.fillMaxSize()
+            )
+        }
+
+        recipes.isEmpty() -> {
+            EmptyContent(
+                isLoggedIn = true,
+                modifier = modifier.fillMaxSize()
+            )
+        }
+
+        showList -> {
+            RecipeList(
+                recipes = recipes,
+                onItemClick = onItemClick,
+                modifier = modifier
+            )
+        }
+
+        else -> {
+            RecipeGrid(
+                recipes = recipes,
+                onItemClick = onItemClick,
+                modifier = modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadingContent(
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun ErrorContent(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Gagal memuat data",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = message.ifBlank { "Periksa koneksi internet lalu coba lagi." },
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = onRetry
+        ) {
+            Text(text = "Coba lagi")
+        }
+    }
+}
+
+@Composable
 private fun EmptyContent(
     isLoggedIn: Boolean,
     modifier: Modifier = Modifier
@@ -294,7 +396,7 @@ private fun EmptyContent(
             text = if (isLoggedIn) {
                 "Tekan tombol + untuk menambahkan resep makanan anak kost."
             } else {
-                "Silakan login terlebih dahulu melalui menu profil untuk menambahkan resep."
+                "Silakan login terlebih dahulu melalui menu profil untuk memuat dan menambahkan resep."
             },
             style = MaterialTheme.typography.bodyMedium
         )
@@ -358,39 +460,52 @@ private fun RecipeItem(
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-            Text(
-                text = recipe.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row {
-                Text(
-                    text = recipe.category,
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                Text(
-                    text = " • ${recipe.duration}",
-                    style = MaterialTheme.typography.bodySmall
+        Column {
+            if (recipe.imageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = recipe.imageUrl,
+                    contentDescription = recipe.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1.35f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier.padding(14.dp)
+            ) {
+                Text(
+                    text = recipe.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            Text(
-                text = recipe.ingredients,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row {
+                    Text(
+                        text = recipe.category,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Text(
+                        text = " • ${recipe.duration}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = recipe.ingredients,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
