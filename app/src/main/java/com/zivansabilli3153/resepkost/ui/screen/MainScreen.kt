@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -178,6 +179,19 @@ fun MainScreen(
                         )
                     }
 
+                    if (user.isLoggedIn) {
+                        IconButton(
+                            onClick = {
+                                viewModel.refreshRecipes(user.email)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh data"
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = {
                             if (user.isLoggedIn) {
@@ -311,20 +325,101 @@ private fun MainContent(
             )
         }
 
-        showList -> {
-            RecipeList(
-                recipes = recipes,
-                onItemClick = onItemClick,
-                modifier = modifier
+        else -> {
+            Column(
+                modifier = modifier.fillMaxSize()
+            ) {
+                if (apiStatus == ApiStatus.LOADING) {
+                    LoadingCacheBanner()
+                }
+
+                if (apiStatus == ApiStatus.FAILED) {
+                    OfflineCacheBanner(
+                        message = errorMessage,
+                        onRetry = onRetry
+                    )
+                }
+
+                if (showList) {
+                    RecipeList(
+                        recipes = recipes,
+                        onItemClick = onItemClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    RecipeGrid(
+                        recipes = recipes,
+                        onItemClick = onItemClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingCacheBanner() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp)
+            )
+
+            Spacer(modifier = Modifier.size(12.dp))
+
+            Text(
+                text = "Memperbarui data dari server...",
+                style = MaterialTheme.typography.bodyMedium
             )
         }
+    }
+}
 
-        else -> {
-            RecipeGrid(
-                recipes = recipes,
-                onItemClick = onItemClick,
-                modifier = modifier
+@Composable
+private fun OfflineCacheBanner(
+    message: String,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Text(
+                text = "Mode cache aktif",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
             )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = message.ifBlank {
+                    "Internet atau server sedang bermasalah. Data yang tampil adalah data terakhir yang tersimpan di Room."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            TextButton(
+                onClick = onRetry
+            ) {
+                Text(text = "Coba refresh lagi")
+            }
         }
     }
 }
