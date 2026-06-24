@@ -100,7 +100,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    if (isEditMode && uiState.canDelete) {
+                    if (isEditMode) {
                         IconButton(
                             onClick = {
                                 showDeleteDialog = true
@@ -289,7 +289,7 @@ fun DetailScreen(
                 Text(text = "Konfirmasi Hapus")
             },
             text = {
-                Text(text = "Apakah kamu yakin ingin menghapus resep ini dari server?")
+                Text(text = "Apakah kamu yakin ingin menghapus resep ini?")
             },
             confirmButton = {
                 TextButton(

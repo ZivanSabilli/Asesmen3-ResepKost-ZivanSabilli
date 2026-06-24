@@ -3,7 +3,6 @@ package com.zivansabilli3153.resepkost.ui.screen
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -85,7 +84,6 @@ fun MainScreen(
     val showList by viewModel.showList.collectAsState()
     val user by viewModel.user.collectAsState()
     val apiStatus by viewModel.apiStatus.collectAsState()
-    val errorMessage by viewModel.errorMessage.collectAsState()
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -187,7 +185,7 @@ fun MainScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh data"
+                                contentDescription = "Ambil data dari internet"
                             )
                         }
                     }
@@ -239,7 +237,6 @@ fun MainScreen(
             showList = showList,
             user = user,
             apiStatus = apiStatus,
-            errorMessage = errorMessage,
             onRetry = {
                 viewModel.refreshRecipes(user.email)
             },
@@ -291,7 +288,6 @@ private fun MainContent(
     showList: Boolean,
     user: User,
     apiStatus: ApiStatus,
-    errorMessage: String,
     onRetry: () -> Unit,
     onItemClick: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -306,14 +302,6 @@ private fun MainContent(
 
         apiStatus == ApiStatus.LOADING && recipes.isEmpty() -> {
             LoadingContent(
-                modifier = modifier.fillMaxSize()
-            )
-        }
-
-        apiStatus == ApiStatus.FAILED && recipes.isEmpty() -> {
-            ErrorContent(
-                message = errorMessage,
-                onRetry = onRetry,
                 modifier = modifier.fillMaxSize()
             )
         }
@@ -335,7 +323,6 @@ private fun MainContent(
 
                 if (apiStatus == ApiStatus.FAILED) {
                     OfflineCacheBanner(
-                        message = errorMessage,
                         onRetry = onRetry
                     )
                 }
@@ -376,17 +363,24 @@ private fun LoadingCacheBanner() {
 
             Spacer(modifier = Modifier.size(12.dp))
 
-            Text(
-                text = "Memperbarui data dari server...",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Column {
+                Text(
+                    text = "Mengambil data terbaru dari internet...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Aplikasi sedang terhubung ke REST API.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun OfflineCacheBanner(
-    message: String,
     onRetry: () -> Unit
 ) {
     Card(
@@ -407,9 +401,7 @@ private fun OfflineCacheBanner(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = message.ifBlank {
-                    "Internet atau server sedang bermasalah. Data yang tampil adalah data terakhir yang tersimpan di Room."
-                },
+                text = "Internet atau server sedang bermasalah. Data yang tampil adalah data terakhir yang tersimpan di Room.",
                 style = MaterialTheme.typography.bodySmall
             )
 
@@ -418,7 +410,7 @@ private fun OfflineCacheBanner(
             TextButton(
                 onClick = onRetry
             ) {
-                Text(text = "Coba refresh lagi")
+                Text(text = "Ambil data dari internet lagi")
             }
         }
     }
@@ -428,45 +420,29 @@ private fun OfflineCacheBanner(
 private fun LoadingContent(
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
-private fun ErrorContent(
-    message: String,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
     Column(
         modifier = modifier.padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "Gagal memuat data",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = message.ifBlank { "Periksa koneksi internet lalu coba lagi." },
-            style = MaterialTheme.typography.bodyMedium
-        )
+        CircularProgressIndicator()
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
-            onClick = onRetry
-        ) {
-            Text(text = "Coba lagi")
-        }
+        Text(
+            text = "Mengambil data dari internet...",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Aplikasi sedang menghubungkan ke REST API untuk memuat resep online.",
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -489,9 +465,9 @@ private fun EmptyContent(
 
         Text(
             text = if (isLoggedIn) {
-                "Tekan tombol + untuk menambahkan resep makanan anak kost."
+                "Data sudah dicek melalui internet. Belum ada resep milik akun ini. Tekan tombol + untuk menambahkan resep baru ke server."
             } else {
-                "Silakan login terlebih dahulu melalui menu profil untuk memuat dan menambahkan resep."
+                "Silakan login terlebih dahulu melalui menu profil untuk mengambil data resep dari internet."
             },
             style = MaterialTheme.typography.bodyMedium
         )
@@ -656,13 +632,6 @@ private fun ProfileDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 HorizontalDivider()
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Data login tersimpan di DataStore, sehingga pengguna tetap login saat aplikasi dibuka kembali.",
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
         },
         confirmButton = {

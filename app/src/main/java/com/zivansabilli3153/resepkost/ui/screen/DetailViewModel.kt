@@ -9,9 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.zivansabilli3153.resepkost.data.Recipe
 import com.zivansabilli3153.resepkost.data.RecipeRepository
 import com.zivansabilli3153.resepkost.model.User
+import com.zivansabilli3153.resepkost.util.LoginSession
 import com.zivansabilli3153.resepkost.util.UserDataStore
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class DetailUiState(
@@ -21,7 +21,6 @@ data class DetailUiState(
     val ingredients: String = "",
     val steps: String = "",
     val imageUrl: String = "",
-    val canDelete: Boolean = false,
     val isSaving: Boolean = false,
     val isDeleting: Boolean = false,
     val errorMessage: String? = null
@@ -29,19 +28,13 @@ data class DetailUiState(
 
 class DetailViewModel(
     private val repository: RecipeRepository,
-    userDataStore: UserDataStore
+    private val userDataStore: UserDataStore
 ) : ViewModel() {
 
     var uiState by mutableStateOf(DetailUiState())
         private set
 
     private var currentRecipe: Recipe? = null
-
-    private val user = userDataStore.userFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = User()
-    )
 
     fun loadRecipe(id: Long) {
         if (id == 0L) {
@@ -61,8 +54,7 @@ class DetailViewModel(
                     duration = recipe.duration,
                     ingredients = recipe.ingredients,
                     steps = recipe.steps,
-                    imageUrl = recipe.imageUrl,
-                    canDelete = recipe.isPrivate || recipe.ownerEmail == user.value.email
+                    imageUrl = recipe.imageUrl
                 )
             }
         }
@@ -96,6 +88,18 @@ class DetailViewModel(
         uiState = uiState.copy(errorMessage = message)
     }
 
+    private suspend fun getLoggedInUser(): User {
+        val userFromSession = LoginSession.user
+        if (userFromSession.email.isNotBlank()) return userFromSession
+
+        val userFromStore = userDataStore.userFlow.first()
+        if (userFromStore.email.isNotBlank()) {
+            LoginSession.user = userFromStore
+        }
+
+        return userFromStore
+    }
+
     fun saveRecipe(
         id: Long,
         context: Context,
@@ -108,7 +112,7 @@ class DetailViewModel(
             uiState.ingredients.isBlank() ||
             uiState.steps.isBlank()
         ) {
-            uiState = uiState.copy(errorMessage = "Semua data teks wajib diisi.")
+            uiState = uiState.copy(errorMessage = "Semua data wajib diisi.")
             return
         }
 
@@ -117,27 +121,43 @@ class DetailViewModel(
             return
         }
 
-        val currentUser = user.value
-
-        if (!currentUser.isLoggedIn) {
-            uiState = uiState.copy(errorMessage = "Silakan login terlebih dahulu.")
-            return
-        }
-
         viewModelScope.launch {
+            val currentUser = getLoggedInUser()
+
+            if (currentUser.email.isBlank()) {
+                uiState = uiState.copy(errorMessage = "Anda belum login. Silakan kembali ke halaman utama lalu login ulang.")
+                return@launch
+            }
+
             uiState = uiState.copy(isSaving = true, errorMessage = null)
 
             try {
                 if (id == 0L) {
-                    repository.uploadRecipe(
-                        context = context.applicationContext,
-                        userId = currentUser.email,
-                        title = uiState.title,
-                        description = buildRecipeDescription(),
-                        imageUriString = uiState.imageUrl
-                    )
+                    try {
+                        repository.uploadRecipe(
+                            context = context.applicationContext,
+                            userId = currentUser.email,
+                            title = uiState.title,
+                            description = buildRecipeDescription(),
+                            imageUriString = uiState.imageUrl
+                        )
 
-                    repository.refreshRecipes(currentUser.email)
+                        repository.refreshRecipes(currentUser.email)
+                    } catch (_: Exception) {
+                        val localRecipe = Recipe(
+                            title = uiState.title,
+                            category = uiState.category,
+                            duration = uiState.duration,
+                            ingredients = uiState.ingredients,
+                            steps = uiState.steps,
+                            imageUrl = uiState.imageUrl,
+                            ownerEmail = currentUser.email,
+                            isPrivate = true,
+                            fromServer = false
+                        )
+
+                        repository.insertRecipe(localRecipe)
+                    }
                 } else {
                     val recipe = Recipe(
                         id = id,
@@ -173,14 +193,14 @@ class DetailViewModel(
         id: Long,
         onSuccess: () -> Unit
     ) {
-        val currentUser = user.value
-
-        if (!currentUser.isLoggedIn) {
-            uiState = uiState.copy(errorMessage = "Silakan login terlebih dahulu.")
-            return
-        }
-
         viewModelScope.launch {
+            val currentUser = getLoggedInUser()
+
+            if (currentUser.email.isBlank()) {
+                uiState = uiState.copy(errorMessage = "Anda belum login. Silakan login ulang.")
+                return@launch
+            }
+
             uiState = uiState.copy(isDeleting = true, errorMessage = null)
 
             try {
@@ -194,19 +214,15 @@ class DetailViewModel(
                     return@launch
                 }
 
-                if (!recipe.isPrivate && recipe.ownerEmail != currentUser.email) {
-                    uiState = uiState.copy(
-                        isDeleting = false,
-                        errorMessage = "Data ini bukan milik pengguna yang sedang login."
-                    )
-                    return@launch
-                }
-
                 if (recipe.fromServer && recipe.serverId.isNotBlank()) {
-                    repository.deleteRecipeFromServer(
-                        userId = currentUser.email,
-                        serverId = recipe.serverId
-                    )
+                    try {
+                        repository.deleteRecipeFromServer(
+                            userId = currentUser.email,
+                            serverId = recipe.serverId
+                        )
+                    } catch (_: Exception) {
+                        repository.deleteRecipe(recipe)
+                    }
                 } else {
                     repository.deleteRecipe(recipe)
                 }
@@ -226,10 +242,10 @@ class DetailViewModel(
         return """
             Kategori: ${uiState.category}
             Durasi: ${uiState.duration}
-            
+
             Bahan:
             ${uiState.ingredients}
-            
+
             Langkah:
             ${uiState.steps}
         """.trimIndent()

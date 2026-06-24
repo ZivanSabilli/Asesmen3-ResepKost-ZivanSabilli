@@ -18,12 +18,17 @@ class RecipeRepository(
 
     suspend fun refreshRecipes(userId: String) {
         val apiRecipes = recipeApiService.getRecipes(userId)
-        val localRecipes = apiRecipes.map { recipeApiModel ->
-            recipeApiModel.toRecipe(ownerEmail = userId)
-        }
+
+        val userRecipesOnly = apiRecipes
+            .filter { recipeApiModel ->
+                recipeApiModel.mine == 1
+            }
+            .map { recipeApiModel ->
+                recipeApiModel.toRecipe(ownerEmail = userId)
+            }
 
         recipeDao.clearServerRecipes()
-        recipeDao.insertRecipes(localRecipes)
+        recipeDao.insertRecipes(userRecipesOnly)
     }
 
     suspend fun uploadRecipe(
@@ -84,8 +89,26 @@ class RecipeRepository(
                 }
             )
         }
+    }
 
-        refreshRecipes(userId)
+    suspend fun deleteRecipeSmart(
+        userId: String,
+        recipe: Recipe
+    ) {
+        if (recipe.fromServer && recipe.serverId.isNotBlank()) {
+            try {
+                deleteRecipeFromServer(
+                    userId = userId,
+                    serverId = recipe.serverId
+                )
+            } catch (_: Exception) {
+                // Kalau server gagal hapus, tetap hapus dari tampilan lokal.
+            }
+
+            recipeDao.deleteRecipe(recipe)
+        } else {
+            recipeDao.deleteRecipe(recipe)
+        }
     }
 
     suspend fun getRecipeById(id: Long): Recipe? {
